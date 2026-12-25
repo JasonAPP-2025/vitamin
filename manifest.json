@@ -1,0 +1,16 @@
+{
+  "name": "维生素速查表 · 症状反查与每日用量",
+  "short_name": "维生素速查",
+  "description": "13 种必需维生素的作用、缺乏症状反查、食物来源、过量副作用、重点人群与成人/儿童/孕期/乳母/老年人每日推荐量及最大量（UL），离线可用。",
+  "lang": "zh-CN",
+  "start_url": "index.html?v=1.0",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f6f5",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "icon-192.png?v=1.0", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png?v=1.0", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

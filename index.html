@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="13 种必需维生素的作用、缺乏症状反查、食物来源、过量副作用、重点人群与成人/儿童/孕期/乳母/老年人每日推荐量及最大量（UL），离线可用。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="维生素速查">
+<link rel="manifest" href="manifest.json?v=1.0">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=1.0">
+<link rel="apple-touch-icon" href="icon-192.png?v=1.0">
+<link rel="stylesheet" href="styles.css?v=1.0">
+<title>维生素速查表 · 症状反查与每日用量</title>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 16.5 16.5 4.5a2.83 2.83 0 0 1 4 4L8.5 20.5a2.83 2.83 0 0 1-4-4Z"/>
+        <path d="m13 8 3 3"/><path d="m6.5 14.5 3 3"/>
+      </svg>
+    </div>
+    <div class="title">
+      <h1>维生素速查表</h1>
+      <p>13 种必需维生素 · 作用 / 缺乏症状 / 食物 / 每日用量与最大量 / 过量副作用 / 重点人群</p>
+    </div>
+    <div class="top-actions">
+      <span class="pill pill-offline" id="offlinePill"><span class="dot"></span><span id="offlineText">离线可用 · PWA</span></span>
+      <span class="pill pill-ver" id="brandVer">v1.0</span>
+      <button class="btn-install" id="btnInstall" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        <span class="label-full">安装到桌面</span><span class="label-short" style="display:none">安装</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="search-row">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="kw" placeholder="输入症状或人群关键词，如：贫血, 麻木（留空显示全部）" aria-label="关键字筛选" autocomplete="off">
+        <button class="clear" id="btnClear" title="清空" aria-label="清空关键字">×</button>
+      </div>
+      <div class="seg" id="scopeSeg" role="group" aria-label="检索范围">
+        <span>检索范围</span><b data-s="all">全部列</b><b class="on" data-s="symptom">仅症状</b><b data-s="people">仅人群</b>
+      </div>
+      <div class="seg b-var" id="logicSeg" role="group" aria-label="匹配逻辑">
+        <span>匹配逻辑</span><b class="on" data-l="or">OR 任一</b><b data-l="and">AND 全部</b>
+      </div>
+    </div>
+
+    <div class="chip-line">
+      <div class="chip-label">症状反查</div>
+      <div class="chips" id="symptomChips"></div>
+    </div>
+    <div class="chip-line">
+      <div class="chip-label">重点人群</div>
+      <div class="chips" id="peopleChips"></div>
+    </div>
+
+    <div class="chip-line">
+      <div class="chip-label">儿童年龄段</div>
+      <div class="chips" id="ageChips">
+        <span class="chip age" data-a="1-3">1–3 岁</span>
+        <span class="chip age on" data-a="4-6">4–6 岁</span>
+        <span class="chip age" data-a="7-8">7–8 岁</span>
+        <span class="chip age" data-a="9-11">9–11 岁</span>
+        <span class="chip age" data-a="12-14">12–14 岁</span>
+        <span class="chip age" data-a="15-17">15–17 岁</span>
+        <span class="result-count" style="padding-top:5px;margin-left:4px">与下方特殊人群互斥</span>
+      </div>
+    </div>
+    <div class="chip-line">
+      <div class="chip-label">特殊人群</div>
+      <div class="chips" id="specialChips">
+        <span class="chip special" data-d="preg-mid">孕期</span>
+        <span class="chip special" data-d="lactation">乳母</span>
+        <span class="chip special elder" data-d="elder-65-74">老年人</span>
+        <span id="subChips" class="sub-chips"></span>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="status-row">
+      <span class="result-count" id="statusText"></span>
+      <span id="kwTags"></span>
+      <div class="status-actions">
+        <button class="btn-ghost" id="btnReset">重置筛选</button>
+        <button class="btn-ghost" id="btnExport">导出 CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-scroll">
+      <table>
+        <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"></colgroup>
+        <thead>
+          <tr>
+            <th>维生素</th>
+            <th>主要作用<small>参与的生理功能</small></th>
+            <th>缺乏时表现<small>按症状反查主列</small></th>
+            <th>主要食物来源</th>
+            <th>过量副作用<small>安全风险提示</small></th>
+            <th>重点关注人群</th>
+            <th>每日用量 / 最大量<small id="doseHead">推荐量 / UL 上限 · 成人 18–29 岁 / 儿童 4–6 岁</small></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+    <span>每日用量与最大量依据《中国居民膳食营养素参考摄入量（2023版）》：第一行为成人 18–29 岁基准，第二行可切换儿童 1–3 / 4–6 / 7–8 / 9–11 / 12–14 / 15–17 岁、孕期（早/中/晚）、乳母、老年人（65–74 / 75 岁以上）（男女不同时标「男/女」）；「AI」为适宜摄入量，「— / 未制定」表示未制定 UL，烟酸 UL 标「烟酸/烟酰胺」，叶酸 UL 仅指合成叶酸。UL 为膳食＋补充剂总量上限，不是追求目标，也不等于治疗剂量。症状可能重叠或由其他疾病引起，本表仅作营养科普与自查线索，不替代医生诊断。</span>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js?v=1.0"></script>
+<script src="app.js?v=1.0"></script>
+</body>
+</html>
