@@ -1,9 +1,9 @@
-/* 维生素速查表 · 交互逻辑（PWA v1.2） */
+/* 维生素速查表 · 交互逻辑（PWA v1.3） */
 (function () {
   'use strict';
 
   const D = window.VITAMIN_DATA;
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const STORE_KEY = 'vitamin-pwa-prefs-v1';
   const SUB_DIGITS = {'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
 
@@ -249,12 +249,71 @@
     update();
   }
 
-  function initSw() {
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js?v=' + VERSION).catch(() => {});
-      });
-    }
+  // 新版本检查：仅在回到前台时后台检查；发现新版本弹底部横幅，点击「立即更新」才刷新
+  function initUpdate() {
+    const banner = $('updateBanner');
+    const api = {
+      state: () => ({ banner: !!(banner && !banner.hidden), waiting: !!(reg && reg.waiting), hasController: false })
+    };
+    if (!banner || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return api;
+    const btnUpdate = banner.querySelector('.ub-action');
+    const btnClose = banner.querySelector('.ub-close');
+    let reg = null;
+    let reloading = false;
+    const show = () => { banner.hidden = false; };
+    const hide = () => { banner.hidden = true; };
+    const watchWorker = (worker) => {
+      if (!worker) return;
+      const onState = () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) show();
+      };
+      onState();
+      worker.addEventListener('statechange', onState);
+    };
+    const bindRegistration = (r) => {
+      reg = r;
+      if (r.waiting) show();
+      if (r.installing) watchWorker(r.installing);
+      r.addEventListener('updatefound', () => watchWorker(r.installing));
+    };
+    const checkForUpdate = () => {
+      if (!navigator.onLine || !reg) return;
+      reg.update().then(() => { if (reg.waiting) show(); }).catch(() => {});
+    };
+    const applyUpdate = () => {
+      if (reloading) return;
+      const worker = reg && (reg.waiting || reg.installing);
+      if (!worker) { reloading = true; location.reload(); return; }
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloading) return;
+        reloading = true;
+        location.reload();
+      }, { once: true });
+      const skip = () => worker.postMessage({ type: 'SKIP_WAITING' });
+      if (worker.state === 'installed') skip();
+      else {
+        const onState = () => {
+          if (worker.state === 'installed') { worker.removeEventListener('statechange', onState); skip(); }
+        };
+        worker.addEventListener('statechange', onState);
+      }
+    };
+    btnUpdate.addEventListener('click', applyUpdate);
+    btnClose.addEventListener('click', hide);
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js?v=' + VERSION, { updateViaCache: 'none' })
+        .then(bindRegistration)
+        .catch(() => {});
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
+    api.state = () => ({
+      banner: !banner.hidden,
+      waiting: !!(reg && reg.waiting),
+      hasController: !!navigator.serviceWorker.controller
+    });
+    return api;
   }
 
   function init() {
@@ -280,7 +339,7 @@
     render();
     initInstall();
     initOffline();
-    initSw();
+    const updater = initUpdate();
 
     // 无头自检调试入口
     window.__vitaminApp = {
@@ -291,7 +350,8 @@
       setLogic: s => { if (['or','and'].includes(s)) { state.logic = s; savePrefs(); render(); } },
       getMatchedIds: () => matchedVitamins().map(v => v.id),
       doseOf: D.doseOf,
-      doseRows: D.doseRows
+      doseRows: D.doseRows,
+      updater
     };
   }
 
