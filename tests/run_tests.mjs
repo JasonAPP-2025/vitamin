@@ -102,12 +102,19 @@ try {
   await nav(1440, 1000);
 
   console.log('\n[1] 加载与默认状态');
-  eq('版本号显示 v1.0', await ev(`document.getElementById('brandVer').textContent.trim()`), 'v1.0');
+  eq('版本号显示 v1.2', await ev(`document.getElementById('brandVer').textContent.trim()`), 'v1.2');
   eq('默认列出全部 13 种', await ev(`document.querySelectorAll('#tbody tr').length`), 13);
   ok('默认关键字为空', await ev(`document.getElementById('kw').value === ''`));
   ok('默认检索范围为仅症状', await ev(`window.__vitaminApp.getState().scope === 'symptom'`));
-  eq('成人基准行显示 18–29', await ev(`document.querySelector('#tbody .dose-row .who').textContent`), '成人 18–29');
-  ok('默认儿童档为 4–6 岁', await ev(`document.querySelector('#tbody .dose-row.child .who').textContent.includes('4–6 岁')`));
+  ok('已移除儿童年龄段/特殊人群快捷选择', await ev(`!document.getElementById('ageChips') && !document.getElementById('specialChips') && !document.getElementById('subChips')`));
+  eq('用量列分组为 3 组', await ev(`[...document.querySelectorAll('#tbody tr:first-child .dg-title')].map(e=>e.textContent).join(',')`), '儿童,成人,特殊人群');
+  eq('每格展开 14 行（6 儿童 + 4 成人 + 4 特殊）', await ev(`document.querySelectorAll('#tbody tr:first-child .dose-line').length`), 14);
+  eq('表头小字同步', await ev(`document.getElementById('doseHead').textContent.trim()`), '推荐量 / UL 上限 · 按年龄与特殊人群');
+  eq('展开全部人群标签', await ev(`[...document.querySelectorAll('#tbody tr:first-child .dose-line .who')].map(e=>e.textContent).join('|')`),
+    '1–3 岁|4–6 岁|7–8 岁|9–11 岁|12–14 岁|15–17 岁|18–49 岁|50–64 岁|65–74 岁|75 岁以上|孕早期|孕中期|孕晚期|乳母');
+  eq('50–64 岁显示未收录', await ev(`document.querySelector('#tbody tr:first-child .dose-line.missing .val').textContent`), '未收录');
+  ok('13 行每行都是 14 条剂量明细', await ev(`[...document.querySelectorAll('#tbody tr')].every(tr => tr.querySelectorAll('.dose-line').length === 14)`));
+  ok('旧「成人 18–29」标签已清除', await ev(`!document.getElementById('tbody').textContent.includes('18–29')`));
 
   console.log('\n[2] 症状反查与匹配逻辑');
   await ev(`window.__vitaminApp.setKeywords('贫血, 麻木')`);
@@ -127,33 +134,53 @@ try {
     await ev(`['B9','B12'].every(x=>window.__vitaminApp.getMatchedIds().includes(x))`));
   await ev(`window.__vitaminApp.setScope('symptom'); window.__vitaminApp.setKeywords('')`);
 
-  console.log('\n[3] 剂量档联动（中国 DRIs 2023）');
+  console.log('\n[3] 每日用量全人群展开（中国 DRIs 2023）');
   eq('4–6 岁 维生素A 儿童推荐量', await ev(`window.__vitaminApp.doseOf('A','4-6')[0]`), '男390/女380 μgRAE');
-  await ev(`window.__vitaminApp.setDose('12-14')`);
   eq('12–14 岁 维生素A 儿童推荐量', await ev(`window.__vitaminApp.doseOf('A','12-14')[0]`), '男780/女730 μgRAE');
-  ok('表头同步 12–14 岁', await ev(`document.getElementById('doseHead').textContent.includes('12–14 岁')`));
-  await ev(`window.__vitaminApp.setDose('preg-mid')`);
   eq('孕中期 维生素A 推荐量', await ev(`window.__vitaminApp.doseOf('A','preg-mid')[0]`), '730 μgRAE');
-  ok('孕期子档展开 3 个', await ev(`document.querySelectorAll('#subChips .chip').length`), 3);
-  await ev(`window.__vitaminApp.setDose('lactation')`);
   eq('乳母 维生素A 推荐量', await ev(`window.__vitaminApp.doseOf('A','lactation')[0]`), '1260 μgRAE');
-  await ev(`window.__vitaminApp.setDose('elder-65-74')`);
   eq('老年人 65–74 维生素D 推荐量', await ev(`window.__vitaminApp.doseOf('D','elder-65-74')[0]`), '15 μg');
-  ok('老年子档展开 2 个', await ev(`document.querySelectorAll('#subChips .chip').length`), 2);
-  await ev(`window.__vitaminApp.setDose('4-6')`);
+  const rowsA = await ev(`(() => { const v = window.VITAMIN_DATA.VITAMINS.find(x=>x.id==='A'); return JSON.stringify(window.__vitaminApp.doseRows(v)); })()`);
+  const parsed = JSON.parse(rowsA);
+  const flat = parsed.flatMap(g => g.rows);
+  const pick = k => flat.find(r => r.key === k);
+  eq('18–49 岁取 v.a', pick('18-49').val, '男770/女660 μgRAE');
+  eq('18–49 岁取 v.aul', pick('18-49').ul, '3000 μg');
+  ok('50–64 岁标记未收录', pick('50-64').missing === true && pick('50-64').val === '未收录');
+  eq('65–74 岁取 elder-65-74', pick('65-74').val, '男730/女640 μgRAE');
+  eq('75 岁以上取 elder-75+', pick('75+').val, '男710/女600 μgRAE');
+  eq('孕早期取 preg-early', pick('preg-early').val, '660 μgRAE');
+  eq('全部维生素 50–64 均未收录（不编造）', await ev(`window.VITAMIN_DATA.VITAMINS.every(v => { const r = window.__vitaminApp.doseRows(v).flatMap(g=>g.rows).find(x=>x.key==='50-64'); return r && r.missing === true && r.val === '未收录'; })`), true);
+  // CSV 导出（拦截下载，读取 Blob 内容）
+  const csv = await ev(`(async () => {
+    const origClick = HTMLAnchorElement.prototype.click;
+    const origCreate = URL.createObjectURL;
+    let blobObj = null, name = '';
+    URL.createObjectURL = b => { blobObj = b; return 'blob:test'; };
+    HTMLAnchorElement.prototype.click = function () { name = this.download; };
+    document.getElementById('btnExport').click();
+    await new Promise(r => setTimeout(r, 50));
+    const text = blobObj ? await blobObj.text() : '';
+    URL.createObjectURL = origCreate; HTMLAnchorElement.prototype.click = origClick;
+    return JSON.stringify({ name, head: text.split('\\r\\n')[0], rowA: text.split('\\r\\n')[1] || '' });
+  })()`);
+  const c = JSON.parse(csv);
+  eq('CSV 文件名', c.name, '维生素速查表.csv');
+  ok('CSV 表头含全部人群明细列', c.head.includes('每日用量明细（全部人群）'), c.head);
+  ok('CSV A 行含儿童/成人/特殊人群与未收录', c.rowA.includes('儿童：1–3 岁 男340/女330 μgRAE（UL 700 μg）') && c.rowA.includes('18–49 岁 男770/女660 μgRAE（UL 3000 μg）') && c.rowA.includes('50–64 岁 未收录') && c.rowA.includes('乳母 1260 μgRAE（UL 3000 μg）'), c.rowA.slice(-260));
 
   console.log('\n[4] PWA 资源与离线缓存');
-  const manifest = await (await fetch(BASE + 'manifest.json?v=1.0')).json();
+  const manifest = await (await fetch(BASE + 'manifest.json?v=1.2')).json();
   eq('manifest 名称', manifest.short_name, '维生素速查');
   ok('manifest 含 192/512 图标', manifest.icons.length === 2);
   for (const icon of manifest.icons) {
     const r = await fetch(BASE + icon.src);
     ok('图标可访问 ' + icon.sizes, r.ok && r.headers.get('content-type') === 'image/png');
   }
-  const swReady = await ev(`navigator.serviceWorker.register('sw.js?v=1.0').then(()=>navigator.serviceWorker.ready).then(()=>true).catch(()=>false)`);
+  const swReady = await ev(`navigator.serviceWorker.register('sw.js?v=1.2').then(()=>navigator.serviceWorker.ready).then(()=>true).catch(()=>false)`);
   ok('Service Worker 注册并激活', swReady);
   const cacheKeys = await ev(`caches.keys()`);
-  ok('缓存名为 vitamin-pwa-v1.0', Array.isArray(cacheKeys) && cacheKeys.includes('vitamin-pwa-v1.0'), JSON.stringify(cacheKeys));
+  ok('缓存名为 vitamin-pwa-v1.2', Array.isArray(cacheKeys) && cacheKeys.includes('vitamin-pwa-v1.2'), JSON.stringify(cacheKeys));
 
   console.log('\n[5] 多视口渲染与截图');
   for (const [w, h, name] of [[1440,1820,'final-all-desktop.png'],[390,844,'final-all-mobile.png'],[1024,900,'final-1024.png'],[700,900,'final-700.png']]) {
@@ -166,7 +193,6 @@ try {
     fs.writeFileSync(path.join(SHOT_DIR, name), Buffer.from(shot.data, 'base64'));
   }
   await ev(`window.__vitaminApp.setKeywords('贫血, 麻木')`);
-  await ev(`window.__vitaminApp.setDose('preg-mid')`);
   const shot2 = await send('Page.captureScreenshot', {format: 'png', captureBeyondViewport: false, fromSurface: true});
   fs.writeFileSync(path.join(SHOT_DIR, 'final-filter-mobile.png'), Buffer.from(shot2.data, 'base64'));
 

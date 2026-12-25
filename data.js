@@ -183,6 +183,20 @@ window.VITAMIN_DATA = (function () {
     'lactation':'乳母','elder-65-74':'老年人 65–74 岁','elder-75+':'老年人 75 岁以上'
   });
 
+  // 每日用量列：全部人群分组展开（儿童 / 成人 / 特殊人群）
+  // 行 key 与数据源 key 的映射：成人 18–49 取自 v.a / v.aul（DRIs 2023「18 岁~」组）；
+  // 50–64 岁组数值未收录（不编造）；65–74 / 75+ 对应 SPECIAL_DOSE 的 elder-*。
+  const DOSE_GROUPS = [
+    { key:'child', title:'儿童', rows:['1-3','4-6','7-8','9-11','12-14','15-17'] },
+    { key:'adult', title:'成人', rows:['18-49','50-64','65-74','75+'] },
+    { key:'special', title:'特殊人群', rows:['preg-early','preg-mid','preg-late','lactation'] }
+  ];
+  const ROW_LABEL = Object.assign({}, AGE_LABEL, {
+    '18-49':'18–49 岁','50-64':'50–64 岁','65-74':'65–74 岁','75+':'75 岁以上',
+    'preg-early':'孕早期','preg-mid':'孕中期','preg-late':'孕晚期','lactation':'乳母'
+  });
+  const ROW_DATA_KEY = {'65-74':'elder-65-74','75+':'elder-75+'};
+
   const SYMPTOM_CHIPS = ['贫血','麻木','口角炎','舌炎','脱发','出血','夜盲','骨痛','腹泻','皮疹','乏力','刺痛'];
   const PEOPLE_CHIPS = [
     ['孕妇','孕妇 / 备孕'],['素食','严格素食'],['老年人','老年人'],['饮酒','饮酒'],
@@ -193,8 +207,22 @@ window.VITAMIN_DATA = (function () {
     return (AGE_DOSE[id] && AGE_DOSE[id][key]) || (SPECIAL_DOSE[id] && SPECIAL_DOSE[id][key]) || null;
   }
 
+  // 返回某维生素的全部人群用量（页面渲染与 CSV 导出共用同一份结构）
+  function doseRows(v) {
+    return DOSE_GROUPS.map(g => ({
+      key: g.key,
+      title: g.title,
+      rows: g.rows.map(rk => {
+        if (rk === '18-49') return { key:rk, label:ROW_LABEL[rk], val:v.a, ul:v.aul, missing:false };
+        if (rk === '50-64') return { key:rk, label:ROW_LABEL[rk], val:'未收录', ul:'', missing:true };
+        const d = doseOf(v.id, ROW_DATA_KEY[rk] || rk) || ['—','—'];
+        return { key:rk, label:ROW_LABEL[rk], val:d[0], ul:d[1], missing:false };
+      })
+    }));
+  }
+
   return {
     VITAMINS, AGE_LABEL, AGE_DOSE, SPECIAL_DOSE, DOSE_LABEL,
-    SYMPTOM_CHIPS, PEOPLE_CHIPS, doseOf
+    DOSE_GROUPS, ROW_LABEL, SYMPTOM_CHIPS, PEOPLE_CHIPS, doseOf, doseRows
   };
 })();

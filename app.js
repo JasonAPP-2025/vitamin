@@ -1,17 +1,16 @@
-/* 维生素速查表 · 交互逻辑（PWA v1.0） */
+/* 维生素速查表 · 交互逻辑（PWA v1.2） */
 (function () {
   'use strict';
 
   const D = window.VITAMIN_DATA;
-  const VERSION = '1.0';
+  const VERSION = '1.2';
   const STORE_KEY = 'vitamin-pwa-prefs-v1';
   const SUB_DIGITS = {'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
 
   const state = {
     kws: [],
     scope: 'symptom',   // symptom | people | all
-    logic: 'or',        // or | and
-    doseKey: '4-6'
+    logic: 'or'         // or | and
   };
   let deferredInstall = null;
   let toastTimer = null;
@@ -90,14 +89,20 @@
         const hit = hitWords(v);
         const hitTag = state.kws.length && hit.length
           ? '<div class="hit"><i>命中：' + esc(hit.join('、')) + '</i></div>' : '';
-        const cd = D.doseOf(v.id, state.doseKey) || ['—','—'];
-        const dose = '<div class="dose">' +
-          '<div class="dose-row"><span class="who">成人 18–29</span><span class="val">' + markOf(v.a, state.scope === 'all') +
-          '</span><span class="ul">上限 <b>' + markOf(v.aul, state.scope === 'all') + '</b></span></div>' +
-          '<div class="dose-row child"><span class="who">' + esc(D.DOSE_LABEL[state.doseKey]) +
-          '</span><span class="val">' + markOf(cd[0], state.scope === 'all') +
-          '</span><span class="ul">上限 <b>' + markOf(cd[1], state.scope === 'all') + '</b></span></div>' +
-          '</div>';
+        const all = state.scope === 'all';
+        const dose = '<div class="dose">' + D.doseRows(v).map(g =>
+          '<div class="dose-group"><div class="dg-title">' + esc(g.title) + '</div>' +
+          g.rows.map(r => {
+            if (r.missing) {
+              return '<div class="dose-line missing"><span class="who">' + esc(r.label) +
+                '</span><span class="val">' + markOf(r.val, all) + '</span></div>';
+            }
+            return '<div class="dose-line"><span class="who">' + esc(r.label) +
+              '</span><span class="val">' + markOf(r.val, all) +
+              '</span><span class="ul">UL <b>' + markOf(r.ul, all) + '</b></span></div>';
+          }).join('') +
+          '</div>'
+        ).join('') + '</div>';
         return '<tr>' +
           '<td data-l="维生素"><div class="v-name">' + hl(v.name, state.kws) +
           '<span class="sub">' + hl(v.sub, state.kws) + '</span></div>' +
@@ -143,7 +148,7 @@
   function savePrefs() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
-        scope: state.scope, logic: state.logic, doseKey: state.doseKey
+        scope: state.scope, logic: state.logic
       }));
     } catch (e) { /* 隐私模式或禁用存储时忽略 */ }
   }
@@ -152,38 +157,7 @@
       const p = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
       if (['all','symptom','people'].includes(p.scope)) state.scope = p.scope;
       if (['or','and'].includes(p.logic)) state.logic = p.logic;
-      if (p.doseKey && D.DOSE_LABEL[p.doseKey]) state.doseKey = p.doseKey;
     } catch (e) { /* 损坏配置直接回落默认值 */ }
-  }
-
-  function selectDose(key) {
-    if (!D.DOSE_LABEL[key]) return;
-    state.doseKey = key;
-    const isChild = !!D.AGE_DOSE.A[key];
-    document.querySelectorAll('#ageChips .chip').forEach(x => {
-      x.classList.toggle('on', isChild && x.dataset.a === key);
-    });
-    document.querySelectorAll('#specialChips > .chip').forEach(x => {
-      const d = x.dataset.d;
-      const main = (d === 'preg-mid' && key.startsWith('preg-')) ||
-                   (d === 'lactation' && key === 'lactation') ||
-                   (d === 'elder-65-74' && key.startsWith('elder-'));
-      x.classList.toggle('on', main);
-    });
-    const sub = $('subChips');
-    if (key.startsWith('preg-')) {
-      sub.className = 'sub-chips';
-      sub.innerHTML = [['preg-early','孕早期'],['preg-mid','孕中期'],['preg-late','孕晚期']]
-        .map(([k,t]) => '<span class="chip' + (k === key ? ' on' : '') + '" data-d="' + k + '">' + t + '</span>').join('');
-    } else if (key.startsWith('elder-')) {
-      sub.className = 'sub-chips elder';
-      sub.innerHTML = [['elder-65-74','65–74 岁'],['elder-75+','75 岁以上']]
-        .map(([k,t]) => '<span class="chip' + (k === key ? ' on' : '') + '" data-d="' + k + '">' + t + '</span>').join('');
-    } else { sub.className = 'sub-chips'; sub.innerHTML = ''; }
-    sub.querySelectorAll('.chip').forEach(el => el.onclick = () => selectDose(el.dataset.d));
-    $('doseHead').textContent = '推荐量 / UL 上限 · 成人 18–29 岁 / ' + D.DOSE_LABEL[key];
-    savePrefs();
-    render();
   }
 
   function toast(msg) {
@@ -196,21 +170,25 @@
   function csvCell(s) {
     return '"' + String(s == null ? '' : s).replace(/"/g,'""') + '"';
   }
+  function doseDetail(v) {
+    return D.doseRows(v).map(g => g.title + '：' +
+      g.rows.map(r => r.missing ? r.label + ' 未收录' : r.label + ' ' + r.val + '（UL ' + r.ul + '）').join('；')
+    ).join(' ｜ ');
+  }
   function exportCsv() {
     const rows = matchedVitamins();
     const head = ['维生素','别名类别','主要作用','缺乏时表现','主要食物来源','过量副作用','重点关注人群',
-      '成人18-29推荐量','成人UL上限',D.DOSE_LABEL[state.doseKey] + '推荐量',D.DOSE_LABEL[state.doseKey] + 'UL上限'];
+      '每日用量明细（全部人群）'];
     const lines = [head.map(csvCell).join(',')];
     rows.forEach(v => {
-      const cd = D.doseOf(v.id, state.doseKey) || ['—','—'];
       lines.push([v.name + ' ' + v.sub, v.cat === 'fat' ? '脂溶性' : '水溶性',
-        v.role, v.def, v.food, v.over, v.people, v.a, v.aul, cd[0], cd[1]].map(csvCell).join(','));
+        v.role, v.def, v.food, v.over, v.people, doseDetail(v)].map(csvCell).join(','));
     });
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = '维生素速查表-' + D.DOSE_LABEL[state.doseKey].replace(/[·\s/]/g,'') + '.csv';
+    a.download = '维生素速查表.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -227,12 +205,6 @@
       el.onclick = () => toggleKw(el.dataset.k, 'symptom'));
     $('peopleChips').querySelectorAll('.chip').forEach(el =>
       el.onclick = () => toggleKw(el.dataset.k, 'people'));
-    $('ageChips').querySelectorAll('.chip').forEach(el =>
-      el.onclick = () => selectDose(el.dataset.a));
-    $('specialChips').querySelectorAll(':scope > .chip').forEach(el => el.onclick = () => {
-      const d = el.dataset.d;
-      selectDose(d === 'preg-mid' ? 'preg-mid' : d === 'lactation' ? 'lactation' : 'elder-65-74');
-    });
   }
 
   function initInstall() {
@@ -304,7 +276,8 @@
       if (e.key === '/' && document.activeElement !== $('kw')) { e.preventDefault(); $('kw').focus(); }
       if (e.key === 'Escape' && document.activeElement === $('kw')) setKws([]);
     });
-    selectDose(state.doseKey);
+    $('brandVer').textContent = 'v' + VERSION;
+    render();
     initInstall();
     initOffline();
     initSw();
@@ -316,9 +289,9 @@
       setKeywords: s => setKws(splitKw(s)),
       setScope: s => { if (['all','symptom','people'].includes(s)) { state.scope = s; savePrefs(); render(); } },
       setLogic: s => { if (['or','and'].includes(s)) { state.logic = s; savePrefs(); render(); } },
-      setDose: selectDose,
       getMatchedIds: () => matchedVitamins().map(v => v.id),
-      doseOf: D.doseOf
+      doseOf: D.doseOf,
+      doseRows: D.doseRows
     };
   }
 

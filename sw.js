@@ -1,13 +1,13 @@
-/* 维生素速查表 Service Worker · 版本 v1.0 */
-const CACHE = 'vitamin-pwa-v1.0';
+/* 维生素速查表 Service Worker · 版本 v1.2 */
+const CACHE = 'vitamin-pwa-v1.2';
 const ASSETS = [
-  'index.html?v=1.0',
-  'styles.css?v=1.0',
-  'data.js?v=1.0',
-  'app.js?v=1.0',
-  'manifest.json?v=1.0',
-  'icon-192.png?v=1.0',
-  'icon-512.png?v=1.0'
+  'index.html?v=1.2',
+  'styles.css?v=1.2',
+  'data.js?v=1.2',
+  'app.js?v=1.2',
+  'manifest.json?v=1.2',
+  'icon-192.png?v=1.2',
+  'icon-512.png?v=1.2'
 ];
 
 self.addEventListener('install', event => {
@@ -44,7 +44,7 @@ self.addEventListener('fetch', event => {
       .catch(async () => {
         const cached = await caches.match(req, { ignoreSearch: true });
         if (cached) return cached;
-        return caches.match('index.html?v=1.0');
+        return caches.match('index.html?v=1.2');
       })
   );
 });
